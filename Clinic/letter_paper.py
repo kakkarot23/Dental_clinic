@@ -16,9 +16,18 @@ class Letter:
             self.Letter_Pad()
         elif mode == "plain":
             self.Plain_Priscription()
+
+    def Plain_Priscription(self):
+        self.Letter_Pad()
     
+    def get_db_connection(self):
+        if hasattr(self.app, "get_db_connection"):
+            return self.app.get_db_connection()
+        import db_init
+        return db_init.get_db_connection(self.app)
+
     def init_db(self):
-        self.conn = sqlite3.connect("dental.db")
+        self.conn = self.get_db_connection()
         self.cursor = self.conn.cursor()
         self.cursor.execute("CREATE TABLE IF NOT EXISTS letterpad (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, address TEXT, phone TEXT, email TEXT, website TEXT, logo TEXT)")
         self.conn.commit()

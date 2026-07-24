@@ -17,6 +17,7 @@ class Payments:
         self.close = accounts_view.close
         
         self.script_dir = os.path.dirname(os.path.abspath(__file__))
+        self.payment_account_type = accounts_view.payment_account_type
         self.payments()
 
     def _set_payment_account_type(self, kind):

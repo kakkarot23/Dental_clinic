@@ -7,14 +7,18 @@ class Prescription:
     def __init__(self, app):
         self.app = app
         self.patient_data = {}
-        self.db_path = r"d:\XEDENTAL\Jayesh\Tkinter_Version1\Appu_Version\dental.db"
+        import db_init
+        self.db_path = db_init.DB_PATH
         
         self.app.clear_workspace()
         self.app.workspace = tk.Frame(self.app.root, bd=3, relief="solid")
         self.app.workspace.pack(padx=10, pady=10, fill="both", expand=True)
 
     def get_db_connection(self):
-        return sqlite3.connect(self.db_path)
+        if hasattr(self.app, "get_db_connection"):
+            return self.app.get_db_connection()
+        import db_init
+        return db_init.get_db_connection(self.app)
 
     def prescription(self):
         tk.Label(self.app.workspace, text="Prescription", font=("Arial", 10, "bold"), fg="navy").pack(pady=2)

@@ -34,12 +34,13 @@ DEFAULT_AC_HEADS = [
     "Miscellaneous Expense"
 ]
 
+import db_init
+
 def get_db_connection(app=None):
     """Return a SQLite connection to the dental.db database."""
     if app and hasattr(app, "get_db_connection"):
         return app.get_db_connection()
-    script_dir = getattr(app, "script_dir", os.path.dirname(os.path.abspath(__file__)))
-    return sqlite3.connect(os.path.join(script_dir, "dental.db"))
+    return db_init.get_db_connection(app)
 
 def init_db(app=None):
     """Initialize database tables and seed default data if empty."""

@@ -48,8 +48,8 @@ class Personal:
     def get_db_connection(self):
         if hasattr(self.app, "get_db_connection"):
             return self.app.get_db_connection()
-        script_dir = os.path.dirname(os.path.abspath(__file__))
-        return sqlite3.connect(os.path.join(script_dir, "dental.db"))
+        import db_init
+        return db_init.get_db_connection(self.app)
 
     def init_db(self):
         try:

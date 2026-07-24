@@ -1,6 +1,7 @@
 import os
 import sqlite3
 import sys
+import csv
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 from PIL import Image, ImageTk
@@ -10,6 +11,7 @@ CLINIC_DIR = os.path.join(SCRIPT_DIR, "Clinic")
 if CLINIC_DIR not in sys.path:
     sys.path.insert(0, CLINIC_DIR)
 
+import db_init
 
 from registration import Registration
 from personal import Personal
@@ -20,55 +22,168 @@ from materials import Materials
     
 class dental:
     def __init__(self):
+        db_init.init_db()
         self.root = tk.Tk()
         self.root.title("Dr.Anoop's Dental Clinic")
         self.root.state("zoomed")
 
         self.script_dir = os.path.dirname(os.path.abspath(__file__))
         self.tkinter_dir = self.script_dir
-        self.db_path = os.path.join(self.script_dir, "dental.db")
+        self.db_path = db_init.DB_PATH
         self.current_file = None
         self.login_username = "admin"
         self.login_password = "admin"
-
 
         self.menu()
         self.create_nav()
         self.dental()
         self.root.mainloop() 
 
+    def get_db_connection(self):
+        return db_init.get_db_connection(self)
+
     def menu(self):
         menu_bar = tk.Menu(self.root)
 
         file_menu = tk.Menu(menu_bar, tearoff=0)
-        file_menu.add_command(label="Close")
+        file_menu.add_command(label="Close Workspace", command=self.clear_workspace)
         file_menu.add_separator()
-        file_menu.add_command(label="Print Ctrl+P")
+        file_menu.add_command(label="Export DB Summary", command=self.export_db_summary)
         file_menu.add_separator()
         file_menu.add_command(label="Exit", command=self.root.destroy)
         menu_bar.add_cascade(label="File", menu=file_menu)
 
         # Edit Menu
         edit_menu = tk.Menu(menu_bar, tearoff=0)
-        edit_menu.add_command(label="Cut")
-        edit_menu.add_command(label="Copy")
-        edit_menu.add_command(label="Paste")
+        edit_menu.add_command(label="Cut", command=lambda: self.root.focus_get().event_generate("<<Cut>>") if self.root.focus_get() else None)
+        edit_menu.add_command(label="Copy", command=lambda: self.root.focus_get().event_generate("<<Copy>>") if self.root.focus_get() else None)
+        edit_menu.add_command(label="Paste", command=lambda: self.root.focus_get().event_generate("<<Paste>>") if self.root.focus_get() else None)
         edit_menu.add_separator()
-        edit_menu.add_command(label="Undo")
-        edit_menu.add_command(label="Delete")
-        edit_menu.add_separator()
-        edit_menu.add_command(label="AutoDial")
+        edit_menu.add_command(label="Clear Focus", command=lambda: self.root.focus_set())
         menu_bar.add_cascade(label="Edit", menu=edit_menu)
 
         # Tools Menu
         tools_menu = tk.Menu(menu_bar, tearoff=0)
-        tools_menu.add_command(label="Sqlite Database")
-        tools_menu.add_command(label="Send to MS Access")
-        tools_menu.add_command(label="Send to MS Word")
-        tools_menu.add_command(label="Send to Ms Excel")
+        tools_menu.add_command(label="Sqlite Database Explorer", command=self.open_db_explorer)
+        tools_menu.add_command(label="Export Database to CSV", command=self.export_db_csv)
         menu_bar.add_cascade(label="Tools", menu=tools_menu)
 
         self.root.config(menu=menu_bar)
+
+    def open_db_explorer(self):
+        win = tk.Toplevel(self.root)
+        win.title("SQLite Database Explorer")
+        win.geometry("900x600")
+        
+        tk.Label(win, text="Database Tables Explorer", font=("Arial", 14, "bold"), fg="navy").pack(pady=10)
+        
+        frame_top = tk.Frame(win)
+        frame_top.pack(fill="x", padx=15, pady=5)
+        
+        tk.Label(frame_top, text="Select Table:", font=("Arial", 11, "bold")).pack(side="left", padx=5)
+        
+        conn = self.get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';")
+        tables = [r[0] for r in cursor.fetchall()]
+        conn.close()
+        
+        combo_tables = ttk.Combobox(frame_top, values=tables, font=("Arial", 10), state="readonly", width=25)
+        if tables:
+            combo_tables.current(0)
+        combo_tables.pack(side="left", padx=5)
+        
+        tree_frame = tk.Frame(win)
+        tree_frame.pack(fill="both", expand=True, padx=15, pady=10)
+        
+        tree = ttk.Treeview(tree_frame, show="headings")
+        vsb = ttk.Scrollbar(tree_frame, orient="vertical", command=tree.yview)
+        hsb = ttk.Scrollbar(tree_frame, orient="horizontal", command=tree.xview)
+        tree.configure(yscrollcommand=vsb.set, xscrollcommand=hsb.set)
+        
+        tree.grid(row=0, column=0, sticky="nsew")
+        vsb.grid(row=0, column=1, sticky="ns")
+        hsb.grid(row=1, column=0, sticky="ew")
+        tree_frame.grid_rowconfigure(0, weight=1)
+        tree_frame.grid_columnconfigure(0, weight=1)
+        
+        lbl_status = tk.Label(win, text="0 records found", font=("Arial", 10, "italic"))
+        lbl_status.pack(pady=5)
+        
+        def load_table_data(event=None):
+            tname = combo_tables.get()
+            if not tname:
+                return
+            for item in tree.get_children():
+                tree.delete(item)
+            try:
+                conn = self.get_db_connection()
+                cursor = conn.cursor()
+                cursor.execute(f"PRAGMA table_info({tname})")
+                cols = [col[1] for col in cursor.fetchall()]
+                
+                tree["columns"] = cols
+                for col in cols:
+                    tree.heading(col, text=col)
+                    tree.column(col, width=120, anchor="w")
+                    
+                cursor.execute(f"SELECT * FROM {tname}")
+                rows = cursor.fetchall()
+                conn.close()
+                
+                for row in rows:
+                    tree.insert("", "end", values=row)
+                lbl_status.config(text=f"Total {len(rows)} records in table '{tname}'")
+            except Exception as e:
+                messagebox.showerror("Error", f"Failed to load table '{tname}': {e}")
+                
+        combo_tables.bind("<<ComboboxSelected>>", load_table_data)
+        btn_load = tk.Button(frame_top, text="Load Data", font=("Arial", 10, "bold"), bg="#1565C0", fg="white", command=load_table_data)
+        btn_load.pack(side="left", padx=10)
+        
+        if tables:
+            load_table_data()
+
+    def export_db_summary(self):
+        try:
+            conn = self.get_db_connection()
+            cursor = conn.cursor()
+            cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';")
+            tables = cursor.fetchall()
+            summary = []
+            for t in tables:
+                tname = t[0]
+                cursor.execute(f"SELECT COUNT(*) FROM {tname}")
+                cnt = cursor.fetchone()[0]
+                summary.append(f"Table '{tname}': {cnt} records")
+            conn.close()
+            messagebox.showinfo("Database Summary", "\n".join(summary))
+        except Exception as e:
+            messagebox.showerror("Error", f"Failed to export summary: {e}")
+
+    def export_db_csv(self):
+        filepath = filedialog.asksaveasfilename(defaultextension=".csv", filetypes=[("CSV Files", "*.csv")], title="Save Database Dump as CSV")
+        if not filepath:
+            return
+        try:
+            conn = self.get_db_connection()
+            cursor = conn.cursor()
+            cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';")
+            tables = [t[0] for t in cursor.fetchall()]
+            with open(filepath, "w", newline="", encoding="utf-8") as f:
+                writer = csv.writer(f)
+                for tname in tables:
+                    writer.writerow([f"=== TABLE: {tname} ==="])
+                    cursor.execute(f"PRAGMA table_info({tname})")
+                    headers = [col[1] for col in cursor.fetchall()]
+                    writer.writerow(headers)
+                    cursor.execute(f"SELECT * FROM {tname}")
+                    writer.writerows(cursor.fetchall())
+                    writer.writerow([])
+            conn.close()
+            messagebox.showinfo("Success", f"Database successfully exported to:\n{filepath}")
+        except Exception as e:
+            messagebox.showerror("Error", f"Failed to export CSV: {e}")
 
     def create_nav(self):
         buttonframe = tk.Frame(self.root)

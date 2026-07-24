@@ -643,8 +643,9 @@ class Bill:
     def close(self):
         self.app.registration()
 
+import db_init
+
 def get_db_connection(app=None):
     if app and hasattr(app, "get_db_connection"):
         return app.get_db_connection()
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    return sqlite3.connect(os.path.join(script_dir, "dental.db"))
+    return db_init.get_db_connection(app)

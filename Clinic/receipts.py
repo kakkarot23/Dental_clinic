@@ -17,6 +17,7 @@ class Receipt:
         self.close = accounts_view.close
         
         self.script_dir = os.path.dirname(os.path.abspath(__file__))
+        self.receipt_account_type = accounts_view.receipt_account_type
         self.receipt()
 
     def _set_receipt_account_type(self, kind):
